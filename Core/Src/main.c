@@ -23,6 +23,7 @@
 /* USER CODE BEGIN Includes */
 
 #include <string.h>
+#include <stdio.h>
 
 /* USER CODE END Includes */
 
@@ -95,9 +96,6 @@ int main(void)
   MX_USART3_UART_Init();
   /* USER CODE BEGIN 2 */
 
-  char test[] = "\r\nPLEASE WORK PLEASE WORK PLEASE WORK:\r\n";
-
-  HAL_UART_Transmit(&huart3, (uint8_t*)test, strlen(test), HAL_MAX_DELAY);
   HAL_UART_Receive_IT(&huart3, &rx_byte, 1);
 
   /* USER CODE END 2 */
@@ -243,14 +241,115 @@ static void MX_GPIO_Init(void)
 
 /* USER CODE BEGIN 4 */
 
+void UART_Print(char* message) {
+    HAL_UART_Transmit(&huart3, (uint8_t*)message, strlen(message), HAL_MAX_DELAY);
+}
+
+void Print_All_LED_States(void) {
+    char buffer[100];
+
+    uint8_t led_up    = HAL_GPIO_ReadPin(GPIOD, GPIO_PIN_13);
+    uint8_t led_left  = HAL_GPIO_ReadPin(GPIOD, GPIO_PIN_12);
+    uint8_t led_down  = HAL_GPIO_ReadPin(GPIOD, GPIO_PIN_15);
+    uint8_t led_right = HAL_GPIO_ReadPin(GPIOD, GPIO_PIN_14);
+
+    // I'm not sure if using sprintf here is "good", since it requires including a new library, and that's kinda wasting memory
+    // I don't think that matters for this assignment specifically
+    // I'm just broadly wondering if this is okay to do
+    sprintf(buffer, "\r\nStates -> U:%d L:%d D:%d R:%d\r\n", led_up, led_left, led_down, led_right);
+    UART_Print(buffer);
+}
+
+// toggling- and printing the states of- individual LEDs could be split into their own functions
+// which could be "better" and more modular and stuff
+// but here it's just not needed, so I don't think there's a point
+void Toggle_And_Print(uint16_t GPIO_Pin) {
+    if (GPIO_Pin == 0xFFFF) { // special case that just means to shotgun all of them
+        HAL_GPIO_TogglePin(GPIOD, GPIO_PIN_12 | GPIO_PIN_13 | GPIO_PIN_14 | GPIO_PIN_15);
+    } else {
+        HAL_GPIO_TogglePin(GPIOD, GPIO_Pin);
+    }
+
+    Print_All_LED_States();
+}
+
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
     if (huart->Instance == USART3) {
-        // throw back the byte to test if/what was received
-        HAL_UART_Transmit(&huart3, &rx_byte, 1, HAL_MAX_DELAY);
 
-        // make it ready for the next press
+        switch (rx_byte) {
+            case 'w': case 'W':
+                Toggle_And_Print(GPIO_PIN_13); // up
+                break;
+
+            case 'a': case 'A':
+                Toggle_And_Print(GPIO_PIN_12); // left
+                break;
+
+            case 's': case 'S':
+                Toggle_And_Print(GPIO_PIN_15); // down
+                break;
+
+            case 'd': case 'D':
+                Toggle_And_Print(GPIO_PIN_14); // right
+                break;
+
+            case ' ': // spacebar
+                Toggle_And_Print(0xFFFF);      // all
+                break;
+
+            case 'p': case 'P': // just print without toggling anything
+                Print_All_LED_States();
+                break;
+
+            default:
+            	break;
+        }
+
         HAL_UART_Receive_IT(&huart3, &rx_byte, 1);
     }
+}
+
+// this is effectively just copied over from the previous assignment
+uint8_t valid_press(uint32_t *last_press, uint16_t lockout) {
+	uint32_t current_time = HAL_GetTick();
+
+	if ((current_time - *last_press) > lockout) {
+		*last_press = current_time;
+		return 1;
+	}
+	return 0;
+}
+
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
+	switch (GPIO_Pin) {
+		case GPIO_PIN_11: // down
+			static uint32_t last_time_11 = 0;
+			if (valid_press(&last_time_11, 50)) Toggle_And_Print(GPIO_PIN_15);
+			break;
+
+		case GPIO_PIN_15: // middle
+			static uint32_t last_time_15 = 0;
+			if (valid_press(&last_time_15, 50)) Toggle_And_Print(0xFFFF);
+			break;
+
+		case GPIO_PIN_9: // up
+			static uint32_t last_time_9 = 0;
+			if (valid_press(&last_time_9, 50)) Toggle_And_Print(GPIO_PIN_13);
+			break;
+
+		case GPIO_PIN_6: // right
+			static uint32_t last_time_6 = 0;
+			if (valid_press(&last_time_6, 50)) Toggle_And_Print(GPIO_PIN_14);
+			break;
+
+		case GPIO_PIN_8: // left
+			static uint32_t last_time_8 = 0;
+			if (valid_press(&last_time_8, 50)) Toggle_And_Print(GPIO_PIN_12);
+			break;
+
+		default:
+			break;
+	}
 }
 
 /* USER CODE END 4 */
