@@ -245,8 +245,8 @@ void UART_Print(char* message) {
     HAL_UART_Transmit(&huart3, (uint8_t*)message, strlen(message), HAL_MAX_DELAY);
 }
 
-void Print_All_LED_States(void) {
-    char buffer[100];
+void Print_All_LED_States(const char* toggle_source) {
+    char buffer[128];
 
     uint8_t led_up    = HAL_GPIO_ReadPin(GPIOD, GPIO_PIN_13);
     uint8_t led_left  = HAL_GPIO_ReadPin(GPIOD, GPIO_PIN_12);
@@ -256,21 +256,24 @@ void Print_All_LED_States(void) {
     // I'm not sure if using sprintf here is "good", since it requires including a new library, and that's kinda wasting memory
     // I don't think that matters for this assignment specifically
     // I'm just broadly wondering if this is okay to do
-    sprintf(buffer, "\r\nStates -> U:%d L:%d D:%d R:%d\r\n", led_up, led_left, led_down, led_right);
+    sprintf(buffer, "\r[Pressed %s]\n", toggle_source);
+    UART_Print(buffer);
+
+    sprintf(buffer, "\rStates -> U:%d L:%d D:%d R:%d\r\n\n", led_up, led_left, led_down, led_right);
     UART_Print(buffer);
 }
 
 // toggling- and printing the states of- individual LEDs could be split into their own functions
 // which could be "better" and more modular and stuff
 // but here it's just not needed, so I don't think there's a point
-void Toggle_And_Print(uint16_t GPIO_Pin) {
+void Toggle_And_Print(uint16_t GPIO_Pin, const char* toggle_source) {
     if (GPIO_Pin == 0xFFFF) { // special case that just means to shotgun all of them
         HAL_GPIO_TogglePin(GPIOD, GPIO_PIN_12 | GPIO_PIN_13 | GPIO_PIN_14 | GPIO_PIN_15);
     } else {
         HAL_GPIO_TogglePin(GPIOD, GPIO_Pin);
     }
 
-    Print_All_LED_States();
+    Print_All_LED_States(toggle_source);
 }
 
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
@@ -278,27 +281,27 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart) {
 
         switch (rx_byte) {
             case 'w': case 'W':
-                Toggle_And_Print(GPIO_PIN_13); // up
+                Toggle_And_Print(GPIO_PIN_13, "keyboard W"); // up
                 break;
 
             case 'a': case 'A':
-                Toggle_And_Print(GPIO_PIN_12); // left
+                Toggle_And_Print(GPIO_PIN_12, "keyboard A"); // left
                 break;
 
             case 's': case 'S':
-                Toggle_And_Print(GPIO_PIN_15); // down
+                Toggle_And_Print(GPIO_PIN_15, "keyboard S"); // down
                 break;
 
             case 'd': case 'D':
-                Toggle_And_Print(GPIO_PIN_14); // right
+                Toggle_And_Print(GPIO_PIN_14, "keyboard D"); // right
                 break;
 
             case ' ': // spacebar
-                Toggle_And_Print(0xFFFF);      // all
+                Toggle_And_Print(0xFFFF, "keyboard SPACE");      // all
                 break;
 
             case 'p': case 'P': // just print without toggling anything
-                Print_All_LED_States();
+                Print_All_LED_States("keyboard P");
                 break;
 
             default:
@@ -324,27 +327,27 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin) {
 	switch (GPIO_Pin) {
 		case GPIO_PIN_11: // down
 			static uint32_t last_time_11 = 0;
-			if (valid_press(&last_time_11, 50)) Toggle_And_Print(GPIO_PIN_15);
+			if (valid_press(&last_time_11, 50)) Toggle_And_Print(GPIO_PIN_15, "SWT1");
 			break;
 
 		case GPIO_PIN_15: // middle
 			static uint32_t last_time_15 = 0;
-			if (valid_press(&last_time_15, 50)) Toggle_And_Print(0xFFFF);
+			if (valid_press(&last_time_15, 50)) Toggle_And_Print(0xFFFF, "SWT2");
 			break;
 
 		case GPIO_PIN_9: // up
 			static uint32_t last_time_9 = 0;
-			if (valid_press(&last_time_9, 50)) Toggle_And_Print(GPIO_PIN_13);
+			if (valid_press(&last_time_9, 50)) Toggle_And_Print(GPIO_PIN_13, "SWT3");
 			break;
 
 		case GPIO_PIN_6: // right
 			static uint32_t last_time_6 = 0;
-			if (valid_press(&last_time_6, 50)) Toggle_And_Print(GPIO_PIN_14);
+			if (valid_press(&last_time_6, 50)) Toggle_And_Print(GPIO_PIN_14, "SWT4");
 			break;
 
 		case GPIO_PIN_8: // left
 			static uint32_t last_time_8 = 0;
-			if (valid_press(&last_time_8, 50)) Toggle_And_Print(GPIO_PIN_12);
+			if (valid_press(&last_time_8, 50)) Toggle_And_Print(GPIO_PIN_12, "SWT5");
 			break;
 
 		default:
